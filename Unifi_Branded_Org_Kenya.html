@@ -1,0 +1,220 @@
+
+    <!DOCTYPE html>
+    <html lang="en">
+    <head>
+        <meta charset="UTF-8">
+        <title>Kenya Unifi Org Structure</title>
+        <script src="https://d3js.org/d3.v7.min.js"></script>
+        <script src="https://cdn.jsdelivr.net/npm/d3-org-chart@2.6.0"></script>
+        <script src="https://cdn.jsdelivr.net/npm/d3-flextree@2.1.2/build/d3-flextree.js"></script>
+        <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+        
+        <style>
+            body { background-color: #f0f2f5; margin: 0; font-family: 'Inter', sans-serif; }
+            #chart-container { height: 100vh; background-color: white; }
+            
+            /* --- CARD STYLING --- */
+            .org-box {
+                background-color: white;
+                border: 1px solid #e5e7eb;
+                border-radius: 8px;
+                text-align: center;
+                height: 100%;
+                overflow: hidden;
+                box-shadow: 0 4px 6px -1px rgba(0,0,0,0.1);
+                transition: transform 0.2s;
+                cursor: pointer;
+            }
+            .org-box:hover { transform: translateY(-3px); box-shadow: 0 10px 15px -3px rgba(0,0,0,0.1); }
+            
+            .header { 
+                padding: 10px 6px; 
+                color: white; 
+                display: flex; 
+                flex-direction: column; 
+                gap: 5px; 
+                justify-content: center;
+                min-height: 45px;
+            }
+            
+            .team-name { 
+                font-weight: 700; 
+                font-size: 13px; 
+                text-transform: uppercase; 
+                letter-spacing: 0.5px; 
+                line-height: 1.2;
+            }
+            
+            /* Dept Badge */
+            .dept-badge { 
+                background-color: rgba(255, 255, 255, 0.25); 
+                color: white; 
+                font-size: 10px; 
+                padding: 2px 8px; 
+                border-radius: 10px; 
+                align-self: center;
+                font-weight: 600;
+                white-space: nowrap;
+                max-width: 90%;
+                overflow: hidden;
+                text-overflow: ellipsis;
+            }
+
+            .body { padding: 12px 8px; }
+            .name { font-size: 15px; font-weight: 700; margin-bottom: 5px; color: #111827; }
+            .role { font-size: 12px; color: #6b7280; line-height: 1.3; }
+            
+            .count { 
+                background: #fee2e2; color: #991b1b; 
+                font-size: 11px; padding: 3px 8px; 
+                border-radius: 12px; display: inline-block; margin-top: 8px; font-weight: 700;
+            }
+
+            /* --- POPUP MODAL STYLING --- */
+            #modal-overlay {
+                position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+                background: rgba(0, 0, 0, 0.5);
+                display: none; justify-content: center; align-items: center; z-index: 1000;
+                backdrop-filter: blur(2px);
+            }
+            .profile-card {
+                background: white; width: 350px; border-radius: 16px; padding: 24px;
+                box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1);
+                position: relative; text-align: center;
+                animation: slideUp 0.3s ease-out;
+            }
+            @keyframes slideUp { from { transform: translateY(20px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+            .close-btn {
+                position: absolute; top: 16px; right: 16px;
+                background: #f3f4f6; border: none; width: 32px; height: 32px; border-radius: 50%;
+                cursor: pointer; font-size: 18px; color: #4b5563; display: flex; align-items: center; justify-content: center;
+            }
+            .close-btn:hover { background: #e5e7eb; }
+            .profile-img {
+                width: 100px; height: 100px; border-radius: 50%; object-fit: cover;
+                border: 4px solid white; box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+                margin-bottom: 16px;
+            }
+            .profile-name { font-size: 20px; font-weight: 800; color: #111827; margin-bottom: 4px; }
+            .profile-role { font-size: 14px; color: #6b7280; font-weight: 500; margin-bottom: 16px; }
+            .info-grid { display: grid; grid-template-columns: 1fr; gap: 12px; text-align: left; }
+            .info-item { background: #f9fafb; padding: 12px; border-radius: 8px; }
+            .label { font-size: 11px; text-transform: uppercase; color: #9ca3af; font-weight: 700; margin-bottom: 4px; }
+            .value { font-size: 14px; font-weight: 600; color: #374151; }
+
+        </style>
+    </head>
+    <body>
+        <div id="chart-container"></div>
+
+        <div id="modal-overlay" onclick="closeModal(event)">
+            <div class="profile-card" onclick="event.stopPropagation()">
+                <button class="close-btn" onclick="closeModalDirect()">&times;</button>
+                <img id="p-photo" class="profile-img" src="" alt="Profile">
+                <div id="p-name" class="profile-name"></div>
+                <div id="p-role" class="profile-role"></div>
+                
+                <div class="info-grid">
+                    <div class="info-item">
+                        <div class="label">Organization Unit</div>
+                        <div id="p-team" class="value"></div>
+                    </div>
+                    <div class="info-item">
+                        <div class="label">Department</div>
+                        <div id="p-dept" class="value"></div>
+                    </div>
+                    <div class="info-item">
+                        <div class="label">Email</div>
+                        <div id="p-id" class="value" style="font-size:12px; word-break:break-all;"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <script>
+            var data = [{"id": "kevin.wesonga@unifi.credit", "parentId": "felix@unifi.credit", "name": "Kevin Wesonga", "title": "BIT Officer", "team": "Branch Infrastructure and Technology", "department": "Information Technologies", "photo": "https://cdn.pixabay.com/photo/2015/10/05/22/37/blank-profile-picture-973460_1280.png"}, {"id": "linda.saha@unifi.credit", "parentId": "benhin.ogutu@unifi.credit", "name": "Linda Mnyazi", "title": "Client Growth Consultant", "team": "Operations", "department": "Branch", "photo": "https://cdn.pixabay.com/photo/2015/10/05/22/37/blank-profile-picture-973460_1280.png"}, {"id": "immaculate.gachucha@unifi.credit", "parentId": "benhin.ogutu@unifi.credit", "name": "Immaculate Gachucha", "title": "Loan Consultant", "team": "Operations", "department": "Branch", "photo": "https://cdn.pixabay.com/photo/2015/10/05/22/37/blank-profile-picture-973460_1280.png"}, {"id": "mercy.kavenyi@unifi.credit", "parentId": "benhin.ogutu@unifi.credit", "name": "Mercy Mwangi", "title": "Loan Consultant", "team": "Operations", "department": "Branch", "photo": "https://cdn.pixabay.com/photo/2015/10/05/22/37/blank-profile-picture-973460_1280.png"}, {"id": "sheila.muniafu@unifi.credit", "parentId": "brian.william@unifi.credit", "name": "Sheila Muniafu", "title": "Loan Consultant", "team": "Operations", "department": "Branch", "photo": "https://lh3.googleusercontent.com/a-/ALV-UjVCiRZnPjoCAFMdgEOau3rtZt45WJpXOO6Po83uMMw_Bde9Uyw=s96-c"}, {"id": "mercy.koech@unifi.credit", "parentId": "brian.william@unifi.credit", "name": "Mercy Koech", "title": "Loan Consultant", "team": "Operations", "department": "Branch", "photo": "https://lh3.googleusercontent.com/a-/ALV-UjUd3WZRKMC3VwUzyJaFEYVbeGyV-bJPccrOyYba74CrsEGsOWvH=s96-c"}, {"id": "maxwell.munje@unifi.credit", "parentId": "brian.william@unifi.credit", "name": "Maxwell Munje", "title": "Client Growth Consultant", "team": "Operations", "department": "Branch", "photo": "https://cdn.pixabay.com/photo/2015/10/05/22/37/blank-profile-picture-973460_1280.png"}, {"id": "pius.amunga@unifi.credit", "parentId": "diana.mutyetumo@unifi.credit", "name": "Pius Amunga", "title": "Client Growth Consultant", "team": "Operations", "department": "Branch", "photo": "https://cdn.pixabay.com/photo/2015/10/05/22/37/blank-profile-picture-973460_1280.png"}, {"id": "sharon.chepkorir@unifi.credit", "parentId": "diana.mutyetumo@unifi.credit", "name": "Sharon Chepkorir", "title": "Loan Consultant", "team": "Operations", "department": "Branch", "photo": "https://lh3.google.com/ao/AHP4FtlOkN2XoePk_uNSUWP15ZHVlgr8iM01XpZgdi912w5Cn3kFSTVZ5rGbrOEp5D1aQwJYqjo=s96-c"}, {"id": "gloria.shisia@unifi.credit", "parentId": "diana.mutyetumo@unifi.credit", "name": "Gloria Shisia", "title": "Loan Consultant", "team": "Operations", "department": "Branch", "photo": "https://cdn.pixabay.com/photo/2015/10/05/22/37/blank-profile-picture-973460_1280.png"}, {"id": "wincate.mwangi@unifi.credit", "parentId": "diana.mutyetumo@unifi.credit", "name": "Wincate Mwangi", "title": "Meet & Greeter", "team": "Operations", "department": "Branch", "photo": "https://cdn.pixabay.com/photo/2015/10/05/22/37/blank-profile-picture-973460_1280.png"}, {"id": "maureen.andanje@unifi.credit", "parentId": "diana.mutyetumo@unifi.credit", "name": "Maureen Andanje", "title": "Loan Consultant", "team": "Operations", "department": "Branch", "photo": "https://lh3.googleusercontent.com/a-/ALV-UjUq08NV2eKnO54zD7qBWYp132U852PtPJzsjZa2wbKZW2GhxA0=s96-c"}, {"id": "agnes.musau@unifi.credit", "parentId": "hilda.ngondi@unifi.credit", "name": "Agnes Musau", "title": "Loan Consultant", "team": "Operations", "department": "Branch", "photo": "https://cdn.pixabay.com/photo/2015/10/05/22/37/blank-profile-picture-973460_1280.png"}, {"id": "karen.kyalo@unifi.credit", "parentId": "hilda.ngondi@unifi.credit", "name": "Karen Kyalo", "title": "Client Growth Consultant ", "team": "Operations", "department": "Branch", "photo": "https://cdn.pixabay.com/photo/2015/10/05/22/37/blank-profile-picture-973460_1280.png"}, {"id": "evaline.baru@unifi.credit", "parentId": "hilda.ngondi@unifi.credit", "name": "Evaline Baru", "title": "Loan Consultant", "team": "Operations", "department": "Branch", "photo": "https://lh3.googleusercontent.com/a-/ALV-UjVona-yMNY_AqmhiKirgJlMgZJxM5Wwj636SESsrfteyQImz9E=s96-c"}, {"id": "dorcus.muyia@unifi.credit", "parentId": "hildajune.too@unifi.credit", "name": "Dorcus  Muyia", "title": "Loan Consultant", "team": "Operations", "department": "Branch", "photo": "https://cdn.pixabay.com/photo/2015/10/05/22/37/blank-profile-picture-973460_1280.png"}, {"id": "george.otieno@unifi.credit", "parentId": "hildajune.too@unifi.credit", "name": "George Otieno", "title": "Client Growth Consultant", "team": "Operations", "department": "Branch", "photo": "https://lh3.googleusercontent.com/a-/ALV-UjVUC6cC3gFFOwLUlQ8A1VtTPPcIjOqg_MgIk_Pm8gjmxtX9dPtY=s96-c"}, {"id": "chepngetich.miriam@unifi.credit", "parentId": "hildajune.too@unifi.credit", "name": "Chepngetich Miriam", "title": "Loan Consultant", "team": "Operations", "department": "Branch", "photo": "https://cdn.pixabay.com/photo/2015/10/05/22/37/blank-profile-picture-973460_1280.png"}, {"id": "stephen.onyango@unifi.credit", "parentId": "lucy.opany@unifi.credit", "name": "Stephen Onyango", "title": "Client Growth Consultant", "team": "Operations", "department": "Branch", "photo": "https://cdn.pixabay.com/photo/2015/10/05/22/37/blank-profile-picture-973460_1280.png"}, {"id": "grace.chepchirchir@unifi.credit", "parentId": "lucy.opany@unifi.credit", "name": "Grace Chepchirchir", "title": "Loan Consultant", "team": "Operations", "department": "Branch", "photo": "https://cdn.pixabay.com/photo/2015/10/05/22/37/blank-profile-picture-973460_1280.png"}, {"id": "margaret.kimari@unifi.credit", "parentId": "lucy.opany@unifi.credit", "name": "Margaret Kimari", "title": "Loan Consultant", "team": "Operations", "department": "Branch", "photo": "https://lh3.googleusercontent.com/a-/ALV-UjXGgL3BQSc2a3nUwKl3H7dYqxfkF0fN1AASOBlqioPnhlA0_mI=s96-c"}, {"id": "prudence.njiru@unifi.credit", "parentId": "shaleen.wangui@unifi.credit", "name": "Prudence Njiru", "title": "Client Growth Consultant", "team": "Operations", "department": "Branch", "photo": "https://cdn.pixabay.com/photo/2015/10/05/22/37/blank-profile-picture-973460_1280.png"}, {"id": "muleivenancio02@gmail.com", "parentId": "shaleen.wangui@unifi.credit", "name": "Mulei Mulei", "title": "Office Assistant", "team": "Operations", "department": "Branch", "photo": "https://cdn.pixabay.com/photo/2015/10/05/22/37/blank-profile-picture-973460_1280.png"}, {"id": "grace.kinyua@unifi.credit", "parentId": "shaleen.wangui@unifi.credit", "name": "Grace Kinyua", "title": "Loan Consultant", "team": "Operations", "department": "Branch", "photo": "https://cdn.pixabay.com/photo/2015/10/05/22/37/blank-profile-picture-973460_1280.png"}, {"id": "plaxceedis.inzoveli@unifi.credit", "parentId": "shaleen.wangui@unifi.credit", "name": "Plaxceedis Inzoveli", "title": "Loan Consultant", "team": "Operations", "department": "Branch", "photo": "https://cdn.pixabay.com/photo/2015/10/05/22/37/blank-profile-picture-973460_1280.png"}, {"id": "grace.gathigia@unifi.credit", "parentId": "shaleen.wangui@unifi.credit", "name": "Grace Gathigia", "title": "Loan Consultant", "team": "Operations", "department": "Branch", "photo": "https://lh3.googleusercontent.com/a-/ALV-UjWpt-vZ40D3Borhx6KuUVf7F7CnqOUYdD3uzr_ljEsdlZuVJu-M=s96-c"}, {"id": "liza.monyancha@unifi.credit", "parentId": "shaleen.wangui@unifi.credit", "name": "Liza Monyancha", "title": "Meet & Greeter", "team": "Operations", "department": "Branch", "photo": "https://cdn.pixabay.com/photo/2015/10/05/22/37/blank-profile-picture-973460_1280.png"}, {"id": "loreen.were@unifi.credit", "parentId": "teresiah.maami@unifi.credit", "name": "Loreen Were", "title": "Loan Consultant", "team": "Operations", "department": "Branch", "photo": "https://cdn.pixabay.com/photo/2015/10/05/22/37/blank-profile-picture-973460_1280.png"}, {"id": "catherine.mbogo@unifi.credit", "parentId": "teresiah.maami@unifi.credit", "name": "Catherine Mbogo", "title": "Loan Consultant", "team": "Operations", "department": "Branch", "photo": "https://cdn.pixabay.com/photo/2015/10/05/22/37/blank-profile-picture-973460_1280.png"}, {"id": "beatrice.ngei@unifi.credit", "parentId": "teresiah.maami@unifi.credit", "name": "Beatrice Ngei", "title": "Meet & Greeter", "team": "Operations", "department": "Branch", "photo": "https://cdn.pixabay.com/photo/2015/10/05/22/37/blank-profile-picture-973460_1280.png"}, {"id": "susan.kataka@unifi.credit", "parentId": "teresiah.maami@unifi.credit", "name": "Susan Kataka", "title": "Client Growth Consultant", "team": "Operations", "department": "Branch", "photo": "https://cdn.pixabay.com/photo/2015/10/05/22/37/blank-profile-picture-973460_1280.png"}, {"id": "regina.njunge@unifi.credit", "parentId": "teresiah.maami@unifi.credit", "name": "Regina Njung'e", "title": "Loan Consultant", "team": "Operations", "department": "Branch", "photo": "https://cdn.pixabay.com/photo/2015/10/05/22/37/blank-profile-picture-973460_1280.png"}, {"id": "gillian.korir@unifi.credit", "parentId": "valentine.okubasu@unifi.credit", "name": "Gillian Korir", "title": "Loan Consultant", "team": "Operations", "department": "Branch", "photo": "https://lh3.googleusercontent.com/a-/ALV-UjVyR46EdA9Kc50iUJ83CPN7NWeq3w2Xg-Vgzzi1J1tQuU9hvaM6=s96-c"}, {"id": "aaron.ngenoh@unifi.credit", "parentId": "valentine.okubasu@unifi.credit", "name": "Aaron Ngenoh", "title": "Client Growth Consultant", "team": "Operations", "department": "Branch", "photo": "https://cdn.pixabay.com/photo/2015/10/05/22/37/blank-profile-picture-973460_1280.png"}, {"id": "faith.jelagat@unifi.credit", "parentId": "valentine.okubasu@unifi.credit", "name": "Faith Jelagat", "title": "Loan Consultant", "team": "Operations", "department": "Branch", "photo": "https://cdn.pixabay.com/photo/2015/10/05/22/37/blank-profile-picture-973460_1280.png"}, {"id": "gys@unifi.credit", "parentId": "", "name": "Gys Steyn", "title": "Country Manager", "team": "Central", "department": "Central", "photo": "https://lh3.googleusercontent.com/a-/ALV-UjUT0u5PjcVurjF6_NvDYueJ52vcBpH-GrE0JpkTGz5_4ueMBSqz=s96-c"}, {"id": "mercy.were@unifi.credit", "parentId": "gys@unifi.credit", "name": "Mercy Were", "title": "HR Generalist ", "team": "Human Resources", "department": "Human Resources", "photo": "https://cdn.pixabay.com/photo/2015/10/05/22/37/blank-profile-picture-973460_1280.png"}, {"id": "admin@ke.unifi.credit", "parentId": "gys@unifi.credit", "name": "Levinah Omondi", "title": "Office Coordinator", "team": "Central", "department": "Administration", "photo": "https://lh3.googleusercontent.com/a-/ALV-UjXrjJ3a2jV88MNKGB6VY0yBdnNAg0ZpKYFJjyOUnQYENBpLWsX4=s96-c"}, {"id": "maggie.kariuki@unifi.credit", "parentId": "gys@unifi.credit", "name": "Maggie Kariuki", "title": "Operations Manager", "team": "Operations", "department": "Central Operations", "photo": "https://lh3.googleusercontent.com/a-/ALV-UjVQEptoEsu3-KABGFH_oeSetSb6yVu2xCp7jsDW_ZavgKmZZYs=s96-c"}, {"id": "gloria.kamotho@unifi.credit", "parentId": "gys@unifi.credit", "name": "Gloria Kamotho", "title": "Marketing Generalist", "team": "Central", "department": "Branch", "photo": "https://cdn.pixabay.com/photo/2015/10/05/22/37/blank-profile-picture-973460_1280.png"}, {"id": "esther.muia@unifi.credit", "parentId": "gys@unifi.credit", "name": "Esther Muia", "title": "Internal Operations Manager", "team": "Internal Operations", "department": "Internal Operations", "photo": "https://lh3.googleusercontent.com/a-/ALV-UjVuhbp-LSeUuYJ3xPJoJ8gfGOfIvOqKgV2zhp9q5zshc9bugXbT=s96-c"}, {"id": "felix@unifi.credit", "parentId": "gys@unifi.credit", "name": "Lagat Kasuti", "title": "BIT Specialist", "team": "Branch Infrastructure and Technology", "department": "Information Technologies", "photo": "https://cdn.pixabay.com/photo/2015/10/05/22/37/blank-profile-picture-973460_1280.png"}, {"id": "wambui.kimani@unifi.credit", "parentId": "gys@unifi.credit", "name": "Wambui Kimani", "title": "Finance Manager", "team": "Finance", "department": "Finance", "photo": "https://cdn.pixabay.com/photo/2015/10/05/22/37/blank-profile-picture-973460_1280.png"}, {"id": "brenda.bosibori@unifi.credit", "parentId": "wambui.kimani@unifi.credit", "name": "Brenda Bosibori", "title": "Accountant", "team": "Finance", "department": "Finance", "photo": "https://cdn.pixabay.com/photo/2015/10/05/22/37/blank-profile-picture-973460_1280.png"}, {"id": "sybl.wambui@unifi.credit", "parentId": "wambui.kimani@unifi.credit", "name": "Sybl Wambui", "title": "Team Leader", "team": "Finance", "department": "Collections", "photo": "https://lh3.googleusercontent.com/a-/ALV-UjWJMtTaQ84MHbbIDfsRh2ThH2zVdtt-S2Tv8i0CZhfr8OF-pOyi=s96-c"}, {"id": "elizabeth.maweu@unifi.credit", "parentId": "esther.muia@unifi.credit", "name": "Elizabeth Maweu", "title": "Team Leader", "team": "Internal Operations", "department": "Work Confirmations", "photo": "https://lh3.googleusercontent.com/a-/ALV-UjVtKAT32q2qnAW2e7tVlOOEyemP6NnWLW7avfuatlxmzDEjGQc=s96-c"}, {"id": "mourine.akinyi@unifi.credit", "parentId": "esther.muia@unifi.credit", "name": "Mourine Akinyi", "title": "Team Leader", "team": "Internal Operations", "department": "Call Centre", "photo": "https://cdn.pixabay.com/photo/2015/10/05/22/37/blank-profile-picture-973460_1280.png"}, {"id": "margeret.njambi@unifi.credit", "parentId": "esther.muia@unifi.credit", "name": "Margaret Njambi", "title": "QC Agent", "team": "Internal Operations", "department": "QC Audio and Filing", "photo": "https://lh3.googleusercontent.com/a-/ALV-UjWKhYjKwYSsKrNrZtfHfHOWiTRp5rQen9Qyq3URZfdaDyfauh0=s96-c"}, {"id": "antony.mungai@unifi.credit", "parentId": "esther.muia@unifi.credit", "name": "Kimani Mungai", "title": "Team Leader", "team": "Internal Operations", "department": "Recoveries", "photo": "https://lh3.googleusercontent.com/a-/ALV-UjVJH2Jy5rQtsfsSI8sTfir7iDsWtc_a30iaCX1rPdlAbY8YiV-C=s96-c"}, {"id": "rose.sua@unifi.credit", "parentId": "admin@ke.unifi.credit", "name": "Rose Sua", "title": "Office Assistant", "team": "Central", "department": "Administration", "photo": "https://cdn.pixabay.com/photo/2015/10/05/22/37/blank-profile-picture-973460_1280.png"}, {"id": "hildajune.too@unifi.credit", "parentId": "jane.gitau@unifi.credit", "name": "HildaJune Too", "title": "Branch Manager", "team": "Operations", "department": "Branch", "photo": "https://lh3.googleusercontent.com/a-/ALV-UjXE7njYStV_vibVuQ69smkWu0PBw6q6DLjU1X15KMjpwRzScl2_=s96-c"}, {"id": "lucy.opany@unifi.credit", "parentId": "jane.gitau@unifi.credit", "name": "Lucy Opany", "title": "Branch Manager", "team": "Operations", "department": "Branch", "photo": "https://cdn.pixabay.com/photo/2015/10/05/22/37/blank-profile-picture-973460_1280.png"}, {"id": "benhin.ogutu@unifi.credit", "parentId": "jane.gitau@unifi.credit", "name": "Benhin Ogutu", "title": "Branch Manager", "team": "Operations", "department": "Branch", "photo": "https://lh3.google.com/ao/AHP4Ftn5DJKgJ9A5woP6AnzPjK2P_GAwX3RLkiVn1vWDOE5qUppUIt5HAVKEQDBa2jV3_LsDegQ=s96-c"}, {"id": "teresiah.maami@unifi.credit", "parentId": "jane.gitau@unifi.credit", "name": "Teresiah Maami", "title": "Branch Manager", "team": "Operations", "department": "Branch", "photo": "https://cdn.pixabay.com/photo/2015/10/05/22/37/blank-profile-picture-973460_1280.png"}, {"id": "diana.mutyetumo@unifi.credit", "parentId": "joyciline.mburugu@unifi.credit", "name": "Diana Mutyetumo", "title": "Branch Manager", "team": "Operations", "department": "Branch", "photo": "https://lh3.googleusercontent.com/a-/ALV-UjU-9BQ0y8Wk7SfHGaCQytLl6xsE9Sc8okA7sBDMnHSaOyqU_xIK=s96-c"}, {"id": "shaleen.wangui@unifi.credit", "parentId": "joyciline.mburugu@unifi.credit", "name": "Shaleen Wangui", "title": "Branch Manager", "team": "Operations", "department": "Branch", "photo": "https://lh3.googleusercontent.com/a-/ALV-UjVF3D1ZOk92saeGyhV2AspBSH0YPQDFZti38-mvZ-k6jsrOkDUr=s96-c"}, {"id": "brian.william@unifi.credit", "parentId": "joyciline.mburugu@unifi.credit", "name": "Brian William", "title": "Branch Manager", "team": "Operations", "department": "Branch", "photo": "https://lh3.googleusercontent.com/a-/ALV-UjUvcIOuIy_lT9TuItm_AkRFtrEGK421Ybc6VchJGH4Wj1iADunr=s96-c"}, {"id": "valentine.okubasu@unifi.credit", "parentId": "joyciline.mburugu@unifi.credit", "name": "Valentine Okubasu", "title": "Branch Manager", "team": "Operations", "department": "Branch", "photo": "https://lh3.google.com/ao/AHP4Ftlff4OBDkQtEC6V0fZnGZwuvAflBlZC_zs9q8UJxG82eTet5WcmJ_sjLDOWV_WfWJrwpQ=s96-c"}, {"id": "hilda.ngondi@unifi.credit", "parentId": "joyciline.mburugu@unifi.credit", "name": "Hilda Ngondi", "title": "Branch Manager", "team": "Operations", "department": "Branch", "photo": "https://cdn.pixabay.com/photo/2015/10/05/22/37/blank-profile-picture-973460_1280.png"}, {"id": "joyciline.mburugu@unifi.credit", "parentId": "maggie.kariuki@unifi.credit", "name": "Joyciline Mburugu", "title": "Operations Assistant", "team": "Operations", "department": "Central Operations", "photo": "https://lh3.googleusercontent.com/a-/ALV-UjUt3qszwCLP9irTwOlXycQaLOmzdpBZ-niatgGBhrqzo97mEPM=s96-c"}, {"id": "jane.gitau@unifi.credit", "parentId": "maggie.kariuki@unifi.credit", "name": "Jane Gitau", "title": "Operations Assistant", "team": "Operations", "department": "Central Operations", "photo": "https://lh3.googleusercontent.com/a-/ALV-UjXnthO-XmhzLkmWQU5fSXA-n8BZd0s9_MfDgufZQ3IRi0VeWc8=s96-c"}, {"id": "esther.mariga@unifi.credit", "parentId": "maggie.kariuki@unifi.credit", "name": "Esther Mariga", "title": "Operations Assistant", "team": "Operations", "department": "Client Growth", "photo": "https://cdn.pixabay.com/photo/2015/10/05/22/37/blank-profile-picture-973460_1280.png"}, {"id": "marios.wafula@unifi.credit", "parentId": "antony.mungai@unifi.credit", "name": "Marios Wafula", "title": "Agent", "team": "Internal Operations", "department": "Recoveries", "photo": "https://lh3.googleusercontent.com/a-/ALV-UjULYKApDX9MPXUMsYvLcx8KHdXkNOlPPVDkhIsoYi9DS8Fq9y4=s96-c"}, {"id": "rahab.ndungu@unifi.credit", "parentId": "antony.mungai@unifi.credit", "name": "Rahab Ndung'u", "title": "Agent", "team": "Internal Operations", "department": "Recoveries", "photo": "https://cdn.pixabay.com/photo/2015/10/05/22/37/blank-profile-picture-973460_1280.png"}, {"id": "joyce.wanja@unifi.credit", "parentId": "antony.mungai@unifi.credit", "name": "Joyce Kariuki", "title": "Agent", "team": "Internal Operations", "department": "Recoveries", "photo": "https://cdn.pixabay.com/photo/2015/10/05/22/37/blank-profile-picture-973460_1280.png"}, {"id": "alfred.chebor@unifi.credit", "parentId": "antony.mungai@unifi.credit", "name": "Alfred Chebor", "title": "Agent", "team": "Internal Operations", "department": "Recoveries", "photo": "https://cdn.pixabay.com/photo/2015/10/05/22/37/blank-profile-picture-973460_1280.png"}, {"id": "rita.mwaura@unifi.credit", "parentId": "antony.mungai@unifi.credit", "name": "Rita Mwaura", "title": "Agent", "team": "Internal Operations", "department": "Recoveries", "photo": "https://lh3.googleusercontent.com/a-/ALV-UjXR_v21MjkThKeUPdwdH7gy5yfM7sHns-_fgkR5PliRsyYWN1U=s96-c"}, {"id": "wycliffe.mogaka@unifi.credit", "parentId": "antony.mungai@unifi.credit", "name": "Wycliffe Omoro", "title": "Agent", "team": "Internal Operations", "department": "Recoveries", "photo": "https://cdn.pixabay.com/photo/2015/10/05/22/37/blank-profile-picture-973460_1280.png"}, {"id": "samuel.ngatia@unifi.credit", "parentId": "antony.mungai@unifi.credit", "name": "Samuel Ngatia", "title": "Agent", "team": "Internal Operations", "department": "Recoveries", "photo": "https://cdn.pixabay.com/photo/2015/10/05/22/37/blank-profile-picture-973460_1280.png"}, {"id": "brilliant.nyambura@unifi.credit", "parentId": "elizabeth.maweu@unifi.credit", "name": "Brilliant Soila", "title": "Agent", "team": "Internal Operations", "department": "Work Confirmations", "photo": "https://cdn.pixabay.com/photo/2015/10/05/22/37/blank-profile-picture-973460_1280.png"}, {"id": "mercy.mbere@unifi.credit", "parentId": "elizabeth.maweu@unifi.credit", "name": "Mercy Mbere", "title": "Agent", "team": "Internal Operations", "department": "Activations", "photo": "https://cdn.pixabay.com/photo/2015/10/05/22/37/blank-profile-picture-973460_1280.png"}, {"id": "stacy.odhiambo@unifi.credit", "parentId": "elizabeth.maweu@unifi.credit", "name": "Stacy Odhiambo", "title": "Agent", "team": "Internal Operations", "department": "Call Centre", "photo": "https://cdn.pixabay.com/photo/2015/10/05/22/37/blank-profile-picture-973460_1280.png"}, {"id": "winnie.nyangweso@unifi.credit", "parentId": "elizabeth.maweu@unifi.credit", "name": "Winnie Nyangweso", "title": "Agent", "team": "Internal Operations", "department": "Call Centre", "photo": "https://cdn.pixabay.com/photo/2015/10/05/22/37/blank-profile-picture-973460_1280.png"}, {"id": "gloria.adhiambo@unifi.credit", "parentId": "elizabeth.maweu@unifi.credit", "name": "Gloria Adhiambo", "title": "Agent", "team": "Internal Operations", "department": "Call Centre", "photo": "https://cdn.pixabay.com/photo/2015/10/05/22/37/blank-profile-picture-973460_1280.png"}, {"id": "elvis.inzeyi@unifi.credit", "parentId": "elizabeth.maweu@unifi.credit", "name": "Elvis Inzeyi", "title": "Agent", "team": "Internal Operations", "department": "Call Centre", "photo": "https://cdn.pixabay.com/photo/2015/10/05/22/37/blank-profile-picture-973460_1280.png"}, {"id": "mary.nzuki@unifi.credit", "parentId": "elizabeth.maweu@unifi.credit", "name": "Mary Nzuki", "title": "Agent", "team": "Internal Operations", "department": "Call Centre", "photo": "https://cdn.pixabay.com/photo/2015/10/05/22/37/blank-profile-picture-973460_1280.png"}, {"id": "kevin.kigen@unifi.credit", "parentId": "elizabeth.maweu@unifi.credit", "name": "Kevin Kigen", "title": "Agent", "team": "Internal Operations", "department": "Activations", "photo": "https://cdn.pixabay.com/photo/2015/10/05/22/37/blank-profile-picture-973460_1280.png"}, {"id": "brian.maiko@unifi.credit", "parentId": "elizabeth.maweu@unifi.credit", "name": "Omundi Maiko", "title": "Agent", "team": "Internal Operations", "department": "Call Centre", "photo": "https://cdn.pixabay.com/photo/2015/10/05/22/37/blank-profile-picture-973460_1280.png"}, {"id": "vivian.kivuli@unifi.credit", "parentId": "elizabeth.maweu@unifi.credit", "name": "Vivian Kivuli", "title": "Agent", "team": "Internal Operations", "department": "Call Centre", "photo": "https://cdn.pixabay.com/photo/2015/10/05/22/37/blank-profile-picture-973460_1280.png"}, {"id": "edwin.nganga@unifi.credit", "parentId": "mourine.akinyi@unifi.credit", "name": "Edwin Nganga", "title": "Agent", "team": "Internal Operations", "department": "Call Centre", "photo": "https://cdn.pixabay.com/photo/2015/10/05/22/37/blank-profile-picture-973460_1280.png"}, {"id": "getrude.jepkosgei@unifi.credit", "parentId": "mourine.akinyi@unifi.credit", "name": "Getrude Jepkosgei", "title": "Agent", "team": "Internal Operations", "department": "Call Centre", "photo": "https://cdn.pixabay.com/photo/2015/10/05/22/37/blank-profile-picture-973460_1280.png"}, {"id": "phenny.daniel@unifi.credit", "parentId": "mourine.akinyi@unifi.credit", "name": "Phenny Daniel", "title": "Agent", "team": "Internal Operations", "department": "Call Centre", "photo": "https://cdn.pixabay.com/photo/2015/10/05/22/37/blank-profile-picture-973460_1280.png"}, {"id": "james.otete@unifi.credit", "parentId": "mourine.akinyi@unifi.credit", "name": "James Otete", "title": "Agent", "team": "Internal Operations", "department": "Call Centre", "photo": "https://cdn.pixabay.com/photo/2015/10/05/22/37/blank-profile-picture-973460_1280.png"}, {"id": "byrone.ouma@unifi.credit", "parentId": "mourine.akinyi@unifi.credit", "name": "Byrone Kelvin", "title": "Agent", "team": "Internal Operations", "department": "Call Centre", "photo": "https://cdn.pixabay.com/photo/2015/10/05/22/37/blank-profile-picture-973460_1280.png"}, {"id": "marion.juma@unifi.credit", "parentId": "mourine.akinyi@unifi.credit", "name": "Marion Juma", "title": "Agent", "team": "Internal Operations", "department": "Call Centre", "photo": "https://cdn.pixabay.com/photo/2015/10/05/22/37/blank-profile-picture-973460_1280.png"}, {"id": "humphrey.maina@unifi.credit", "parentId": "mourine.akinyi@unifi.credit", "name": "Humphrey Maina", "title": "Agent", "team": "Internal Operations", "department": "Call Centre", "photo": "https://cdn.pixabay.com/photo/2015/10/05/22/37/blank-profile-picture-973460_1280.png"}, {"id": "gloria.mbuvi@unifi.credit", "parentId": "mourine.akinyi@unifi.credit", "name": "Gloria Mbuvi", "title": "Agent", "team": "Internal Operations", "department": "Call Centre", "photo": "https://cdn.pixabay.com/photo/2015/10/05/22/37/blank-profile-picture-973460_1280.png"}, {"id": "sophia.muriithi@unifi.credit", "parentId": "mourine.akinyi@unifi.credit", "name": "Sophia Muriithi", "title": "Agent", "team": "Internal Operations", "department": "Call Centre", "photo": "https://cdn.pixabay.com/photo/2015/10/05/22/37/blank-profile-picture-973460_1280.png"}, {"id": "sylviah.nyanchama@unifi.credit", "parentId": "mourine.akinyi@unifi.credit", "name": "Sylviah Nyatwori", "title": "Agent", "team": "Internal Operations", "department": "Call Centre", "photo": "https://cdn.pixabay.com/photo/2015/10/05/22/37/blank-profile-picture-973460_1280.png"}, {"id": "tracy.handa@unifi.credit", "parentId": "mourine.akinyi@unifi.credit", "name": "Tracy Handa", "title": "Agent", "team": "Internal Operations", "department": "Call Centre", "photo": "https://cdn.pixabay.com/photo/2015/10/05/22/37/blank-profile-picture-973460_1280.png"}, {"id": "diana.githaiga@unifi.credit", "parentId": "mourine.akinyi@unifi.credit", "name": "Diana Githaiga", "title": "Agent", "team": "Internal Operations", "department": "Call Centre", "photo": "https://cdn.pixabay.com/photo/2015/10/05/22/37/blank-profile-picture-973460_1280.png"}, {"id": "hope.okoko@unifi.credit", "parentId": "mourine.akinyi@unifi.credit", "name": "Hope Okoko", "title": "Agent", "team": "Internal Operations", "department": "Call Centre", "photo": "https://cdn.pixabay.com/photo/2015/10/05/22/37/blank-profile-picture-973460_1280.png"}, {"id": "gideon.wafula@unifi.credit", "parentId": "mourine.akinyi@unifi.credit", "name": "Gideon Wafula", "title": "Agent", "team": "Internal Operations", "department": "Call Centre", "photo": "https://cdn.pixabay.com/photo/2015/10/05/22/37/blank-profile-picture-973460_1280.png"}, {"id": "catherine.ogutu@unifi.credit", "parentId": "sybl.wambui@unifi.credit", "name": "Kate Ogutu", "title": "Agent", "team": "Finance", "department": "Collections", "photo": "https://lh3.googleusercontent.com/a-/ALV-UjVUR3SqTfonVLdyULiXv8S9evunM5mGY_EVZtmkprfsrfsrVX4=s96-c"}, {"id": "irene.wambui@unifi.credit", "parentId": "sybl.wambui@unifi.credit", "name": "Irene Nyamu", "title": "Filing Clerk", "team": "Finance", "department": "Collections", "photo": "https://cdn.pixabay.com/photo/2015/10/05/22/37/blank-profile-picture-973460_1280.png"}, {"id": "caleb.gesora@unifi.credit", "parentId": "sybl.wambui@unifi.credit", "name": "Caleb Gesora", "title": "Agent", "team": "Finance", "department": "Collections", "photo": "https://lh3.googleusercontent.com/a-/ALV-UjUTIqJhMMvgyWJxAnBtE-ayJyRNBnQEdyS5g5nulnytrS1NI70=s96-c"}, {"id": "david.mwenda@unifi.credit", "parentId": "sybl.wambui@unifi.credit", "name": "David Mwenda", "title": "Filing Clerk", "team": "Finance", "department": "Collections", "photo": "https://cdn.pixabay.com/photo/2015/10/05/22/37/blank-profile-picture-973460_1280.png"}];
+
+            var chart = new d3.OrgChart()
+                .container('#chart-container')
+                .data(data)
+                
+                // --- FIX: INCREASED HEIGHT ---
+                // Increased from 135 to 155 to prevent arrow cutoff on 2-line titles
+                .nodeHeight(d => 155) 
+                
+                .nodeWidth(d => 240)
+                .childrenMargin(d => 50)
+                .compactMarginBetween(d => 25)
+                .compactMarginPair(d => 50)
+                .initialZoom(0.8)
+                
+                .nodeContent(function (d) {
+                    // --- UNIFI COLOUR SCHEME ---
+                    let color = "#60C3AD"; // Default: Sage (Level 2+)
+                    let fontColor = "white"; // White text for Sage background
+                    
+                    if (d.depth === 0) { 
+                        color = "#CF1F25"; // Unifi Red (Level 0)
+                        fontColor = "white"; 
+                    }
+                    else if (d.depth === 1) { 
+                        color = "#004C3A"; // Dark Green (Level 1)
+                        fontColor = "white"; 
+                    }
+                    
+                    const count = d.data._directSubordinates;
+                    let countHtml = "";
+                    if (count > 0) countHtml = `<div class="count">${count} Reports</div>`;
+                    
+                    let deptHtml = "";
+                    if (d.data.department) {
+                        deptHtml = `<div class="dept-badge">${d.data.department}</div>`;
+                    }
+
+                    return `
+                        <div class="org-box" onclick="showProfile('${d.data.id}')">
+                            <div class="header" style="background-color:${color}; color:${fontColor};">
+                                <div class="team-name">${d.data.team}</div>
+                                ${deptHtml}
+                            </div>
+                            <div class="body">
+                                <div class="name">${d.data.name}</div>
+                                <div class="role">${d.data.title}</div>
+                                ${countHtml}
+                            </div>
+                        </div>
+                    `;
+                })
+                .render();
+
+            // Strict Collapse
+            chart.collapseAll(); 
+            chart.render();
+            
+            // Popup Functions
+            function showProfile(id) {
+                const person = data.find(p => p.id === id);
+                if (!person) return;
+                document.getElementById('p-photo').src = person.photo;
+                document.getElementById('p-name').innerText = person.name;
+                document.getElementById('p-role').innerText = person.title;
+                document.getElementById('p-team').innerText = person.team;
+                document.getElementById('p-dept').innerText = person.department || "N/A";
+                document.getElementById('p-id').innerText = person.id;
+                document.getElementById('modal-overlay').style.display = 'flex';
+            }
+
+            function closeModal(event) {
+                if (event.target.id === 'modal-overlay') {
+                    document.getElementById('modal-overlay').style.display = 'none';
+                }
+            }
+            
+            function closeModalDirect() {
+                document.getElementById('modal-overlay').style.display = 'none';
+            }
+
+        </script>
+    </body>
+    </html>
+    
